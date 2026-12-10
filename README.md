@@ -1,27 +1,11 @@
-# Blockforge
+# Blockforge (no hidden files, deploys from the repo root)
 
-Browser 3D game studio + game hosting. Static site on **GitHub Pages**, accounts/database on **Supabase** (free tiers).
-
-## What works
-- Sign up / log in, discovery page (trending, newest, most liked, search, my games), likes
-- 3D studio: build worlds, write JavaScript game scripts, playtest
-- Save to cloud, Publish/Unpublish, automatic version history (`game_versions` table)
-- Play any published game at `studio.html?play=<id>` (scripts run in the player's browser)
-- Row Level Security: users can only edit their own data
-
-## Not built yet (needs more than a static host)
-Real-time multiplayer, server-side script sandbox, model import (GLB/OBJ), asset marketplace, comments/follow UI (tables and policies already exist), payments.
-
-## Deploy
-1. **Supabase**: create a project, open SQL Editor, run `supabase/schema.sql`.
+1. Supabase: create a project > SQL Editor > paste schema.sql > Run.
    Authentication > Providers > Email: turn off "Confirm email" while testing.
-   Authentication > URL Configuration: set Site URL to your Pages URL.
-2. **GitHub**: create a repo, push this folder to `main`.
-   Settings > Pages > Source: **GitHub Actions**.
-   Settings > Secrets and variables > Actions > **Variables**: add `SUPABASE_URL` and `SUPABASE_ANON_KEY` (Project Settings > API). The anon key is public by design; RLS protects the data.
-3. Push to `main`. The workflow in `.github/workflows/pages.yml` publishes `web/`.
-
-Local test: put your URL/key in `web/config.js`, run `python3 -m http.server -d web`.
-
-## Security notes
-Scripts run in the browser with browser globals hidden; this is not a hard sandbox. Only play games you trust, and add server-side validation plus a real sandbox (Luau/WASM) before opening publishing to untrusted users.
+2. Edit config.js and put in your Project URL and anon public key (Project Settings > API):
+   window.CFG={url:"https://YOUR-PROJECT.supabase.co",key:"YOUR-ANON-KEY"};
+3. Upload index.html, studio.html, cloud.js, config.js (and this README) to your GitHub repo root.
+   Do NOT upload schema.sql if you prefer; it is only for Supabase.
+4. Repo Settings > Pages > Deploy from a branch > main > / (root) > Save.
+5. Open https://YOUR-USERNAME.github.io/YOUR-REPO/ then in Supabase set
+   Authentication > URL Configuration > Site URL to that address.

@@ -1,0 +1,43 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Blockforge</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:dark;--bg:#0d1016;--p:#151a23;--p2:#1c2330;--ln:#283142;--tx:#e6ebf2;--mu:#8793a6;--ac:#ff6a3d;--ac2:#3dd6c6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;gap:10px;align-items:center;padding:12px 24px;background:var(--p);border-bottom:1px solid var(--ln);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+.logo{font-weight:800;font-size:18px}.logo b{color:var(--ac)}.sp{flex:1}
+button,input{font:inherit;color:var(--tx);background:var(--p2);border:1px solid var(--ln);border-radius:8px;padding:7px 12px}button{cursor:pointer}button:hover{border-color:var(--ac2)}
+.pri{background:var(--ac);border-color:var(--ac);color:#150a05;font-weight:700}
+main{max-width:1100px;margin:0 auto;padding:24px}.tabs{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}.tabs button.on{border-color:var(--ac);color:var(--ac)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.card{background:var(--p);border:1px solid var(--ln);border-radius:12px;overflow:hidden;transition:transform .15s,border-color .15s}.card:hover{transform:translateY(-3px);border-color:var(--ac)}
+.th{height:120px;background:linear-gradient(135deg,#ff6a3d55,#3dd6c655),repeating-linear-gradient(45deg,#ffffff08 0 12px,transparent 12px 24px);display:flex;align-items:center;justify-content:center;font-size:38px}
+.cb{padding:12px}.cb h3{margin:0 0 2px;font-size:15px}.mu{color:var(--mu);font-size:12px}.row{display:flex;gap:8px;margin-top:10px}.row a,.row button{flex:1;text-align:center;text-decoration:none;color:var(--tx);background:var(--p2);border:1px solid var(--ln);border-radius:8px;padding:5px;font-size:13px}.row a.pri{color:#150a05}
+dialog{background:var(--p);color:var(--tx);border:1px solid var(--ln);border-radius:14px;padding:22px;width:320px}dialog::backdrop{background:#000a}dialog input{width:100%;margin:5px 0}
+#msg{color:#ff8a8a;font-size:12px;min-height:16px}
+</style></head><body>
+<header><span class="logo"><b>BLOCK</b>FORGE</span><input id="s" placeholder="Search games" style="width:220px"><span class="sp"></span><span id="who" class="mu"></span><button id="auth">Log in</button><a href="studio.html"><button class="pri">Create a game</button></a></header>
+<main><div class="tabs"><button data-t="plays" class="on">Trending</button><button data-t="created_at">Newest</button><button data-t="likes">Most liked</button><button data-t="mine">My games</button></div><div id="grid"></div><p id="empty" class="mu"></p></main>
+<dialog id="dlg"><h3 style="margin-top:0">Welcome to Blockforge</h3><input id="u" placeholder="Username (sign up only)"><input id="e" type="email" placeholder="Email"><input id="p" type="password" placeholder="Password (8+ characters)"><div id="msg"></div>
+<div style="display:flex;gap:8px;margin-top:8px"><button class="pri" id="in" style="flex:1">Log in</button><button id="up" style="flex:1">Sign up</button><button id="x">✕</button></div></dialog>
+<script src="config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const $=s=>document.querySelector(s),C=window.CFG||{};let tab='plays',user=null,sb=null;
+if(!C.url||!C.key)$('#empty').textContent='Not configured yet: set SUPABASE_URL and SUPABASE_ANON_KEY (see README).';else{sb=supabase.createClient(C.url,C.key);init()}
+async function init(){const{data}=await sb.auth.getSession();user=data.session?.user||null;head();load();sb.auth.onAuthStateChange((_,s)=>{user=s?.user||null;head();load()})}
+function head(){$('#auth').textContent=user?'Log out':'Log in';$('#who').textContent=user?user.email:''}
+$('#auth').onclick=()=>user?sb.auth.signOut():$('#dlg').showModal();$('#x').onclick=()=>$('#dlg').close();
+async function go(up){const m=$('#msg');m.textContent='';const r=up?await sb.auth.signUp({email:$('#e').value,password:$('#p').value,options:{data:{username:$('#u').value}}}):await sb.auth.signInWithPassword({email:$('#e').value,password:$('#p').value});
+ if(r.error)m.textContent=r.error.message;else if(up&&!r.data.session){m.style.color='#5be08a';m.textContent='Check your email to confirm, then log in.'}else $('#dlg').close()}
+$('#in').onclick=()=>go(false);$('#up').onclick=()=>go(true);
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));tab=b.dataset.t;load()});
+$('#s').oninput=()=>load();
+async function load(){if(!sb)return;let q=sb.from('games').select('id,title,description,plays,likes,published,owner,profiles(username)').limit(60);const t=$('#s').value.trim().replace(/[%,()]/g,'');
+ if(tab==='mine'){if(!user){$('#grid').innerHTML='';$('#empty').textContent='Log in to see your games.';return}q=q.eq('owner',user.id).order('updated_at',{ascending:false})}else q=q.eq('published',true).order(tab,{ascending:false});
+ if(t)q=q.ilike('title','%'+t+'%');const{data,error}=await q;const g=$('#grid');g.innerHTML='';$('#empty').textContent=error?error.message:data.length?'':'No games yet. Be the first to publish one!';
+ for(const d of data||[]){const c=document.createElement('div');c.className='card';const mine=user&&d.owner===user.id;
+  c.innerHTML='<div class="th">🎮</div><div class="cb"><h3></h3><div class="mu by"></div><div class="mu st"></div><div class="row"></div></div>';
+  c.querySelector('h3').textContent=d.title;c.querySelector('.by').textContent='by '+(d.profiles?.username||'unknown')+(d.published?'':' · draft');c.querySelector('.st').textContent='▶ '+d.plays+'   ♥ '+d.likes;
+  const r=c.querySelector('.row');if(d.published)r.insertAdjacentHTML('beforeend','<a class="pri" href="studio.html?play='+d.id+'">PLAY</a>');if(mine)r.insertAdjacentHTML('beforeend','<a href="studio.html?id='+d.id+'">Edit</a>');
+  if(user&&d.published){const l=document.createElement('button');l.textContent='♥';l.onclick=async()=>{const x=await sb.from('likes').insert({user_id:user.id,game_id:d.id});if(x.error)await sb.from('likes').delete().eq('user_id',user.id).eq('game_id',d.id);load()};r.appendChild(l)}
+  g.appendChild(c)}}
+</script></body></html>
