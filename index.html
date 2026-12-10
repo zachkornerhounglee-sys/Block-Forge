@@ -17,7 +17,7 @@ dialog{background:var(--p);color:var(--tx);border:1px solid var(--ln);border-rad
 </style></head><body>
 <header><span class="logo"><b>BLOCK</b>FORGE</span><input id="s" placeholder="Search games" style="width:220px"><span class="sp"></span><span id="wal" class="mu"></span><button id="bonus" style="display:none">+50 daily</button><span id="who" class="mu"></span><button id="auth">Log in</button><a href="studio.html"><button class="pri">Create a game</button></a></header>
 <main><div class="tabs"><button data-t="plays" class="on">Trending</button><button data-t="created_at">Newest</button><button data-t="likes">Most liked</button><button data-t="following">Following</button><button data-t="assets">Assets</button><button data-t="mine">My games</button></div><div id="grid"></div><p id="empty" class="mu"></p></main>
-<dialog id="dlg"><h3 style="margin-top:0">Welcome to Blockforge</h3><input id="u" placeholder="Username (sign up only)"><input id="e" type="email" placeholder="Email"><input id="p" type="password" placeholder="Password (8+ characters)"><div id="msg"></div>
+<dialog id="dlg"><h3 style="margin-top:0">Welcome to Blockforge</h3><input id="u" autocomplete="username" maxlength="20" placeholder="Username"><input id="p" type="password" autocomplete="current-password" placeholder="Password (8+ characters)"><div id="msg"></div>
 <div style="display:flex;gap:8px;margin-top:8px"><button class="pri" id="in" style="flex:1">Log in</button><button id="up" style="flex:1">Sign up</button><button id="x">✕</button></div></dialog>
 <dialog id="gd" style="width:520px;max-width:94vw"><div style="display:flex;gap:8px;align-items:center"><h3 id="gt" style="margin:0;flex:1"></h3><button id="gx">✕</button></div>
 <div class="mu" style="display:flex;gap:8px;align-items:center;margin:4px 0 8px"><span id="gby"></span><button id="gfollow" style="display:none;padding:2px 10px"></button></div><p id="gdesc"></p>
@@ -31,14 +31,27 @@ if(!C.url||!C.key)$('#empty').textContent='Not configured yet: set SUPABASE_URL 
 async function init(){const{data}=await sb.auth.getSession();user=data.session?.user||null;head();load();sb.auth.onAuthStateChange((_,s)=>{user=s?.user||null;head();load()})}
 async function wal(){if(!user){$('#wal').textContent='';$('#bonus').style.display='none';return}const r=await sb.rpc('my_wallet');if(r.error)return;$('#wal').textContent='🪙 '+r.data;$('#bonus').style.display=''}
 $('#bonus').onclick=async()=>{const r=await sb.rpc('daily_bonus');alert(r.error?r.error.message:r.data==='ok'?'+50 Forge Coins!':'Daily bonus: '+r.data);wal()};
-function head(){wal();$('#auth').textContent=user?'Log out':'Log in';$('#who').textContent=user?user.email:''}
+function head(){wal();$('#auth').textContent=user?'Log out':'Log in';$('#who').textContent=user?(user.user_metadata?.username||'') :''}
 $('#auth').onclick=()=>user?sb.auth.signOut():$('#dlg').showModal();$('#x').onclick=()=>$('#dlg').close();
-async function go(up){const m=$('#msg');m.textContent='';const r=up?await sb.auth.signUp({email:$('#e').value,password:$('#p').value,options:{data:{username:$('#u').value}}}):await sb.auth.signInWithPassword({email:$('#e').value,password:$('#p').value});
- if(r.error)m.textContent=r.error.message;else if(up&&!r.data.session){m.style.color='#5be08a';m.textContent='Check your email to confirm, then log in.'}else $('#dlg').close()}
+async function go(up){
+ const m=$('#msg'),username=$('#u').value.trim().toLowerCase(),password=$('#p').value;
+ m.style.color='#ff8a8a';m.textContent='';
+ if(!/^[a-z0-9_]{3,20}$/.test(username)){m.textContent='Username must be 3–20 characters: letters, numbers or underscores.';return}
+ if(password.length<8){m.textContent='Password must be at least 8 characters.';return}
+ // Supabase Auth requires an email identifier. This private, non-deliverable address
+ // keeps the UI username-only; users never need to enter or receive an email.
+ const authEmail=username+'@users.blockforge.local';
+ const r=up
+  ?await sb.auth.signUp({email:authEmail,password,options:{data:{username}}})
+  :await sb.auth.signInWithPassword({email:authEmail,password});
+ if(r.error){m.textContent=r.error.message;return}
+ if(up&&!r.data.session){m.textContent='Email confirmation is enabled in Supabase. Turn OFF Confirm email in Authentication → Providers → Email, then sign up again.';return}
+ $('#dlg').close();
+}
 $('#in').onclick=()=>go(false);$('#up').onclick=()=>go(true);
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));tab=b.dataset.t;load()});
 $('#s').oninput=()=>load();
-async function load(){if(!sb)return;if(tab==='assets')return loadAssets();let q=sb.from('games').select('id,title,description,plays,likes,published,owner,profiles!games_owner_fkey(username)').limit(60);const t=$('#s').value.trim().replace(/[%,()]/g,'');
+async function load(){if(!sb)return;if(tab==='assets')return loadAssets();let q=sb.from('games').select('id,title,description,plays,likes,published,owner,profiles(username)').limit(60);const t=$('#s').value.trim().replace(/[%,()]/g,'');
  if(tab==='following'){if(!user){$('#grid').innerHTML='';$('#empty').textContent='Log in to follow creators.';return}const f=await sb.from('follows').select('followed').eq('follower',user.id);const ids=(f.data||[]).map(x=>x.followed);if(!ids.length){$('#grid').innerHTML='';$('#empty').textContent='Follow creators to see their games here.';return}q=q.in('owner',ids).eq('published',true).order('created_at',{ascending:false})}else if(tab==='mine'){if(!user){$('#grid').innerHTML='';$('#empty').textContent='Log in to see your games.';return}q=q.eq('owner',user.id).order('updated_at',{ascending:false})}else q=q.eq('published',true).order(tab,{ascending:false});
  if(t)q=q.ilike('title','%'+t+'%');const{data,error}=await q;const g=$('#grid');g.innerHTML='';$('#empty').textContent=error?error.message:data.length?'':'No games yet. Be the first to publish one!';
  for(const d of data||[]){const c=document.createElement('div');c.className='card';const mine=user&&d.owner===user.id;

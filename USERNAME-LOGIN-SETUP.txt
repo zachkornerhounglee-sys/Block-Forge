@@ -1,0 +1,21 @@
+BLOCKFORGE USERNAME-ONLY LOGIN
+
+The login screen now asks for a username and password only.
+
+Important Supabase setting:
+1. Open Supabase Dashboard > Authentication > Providers > Email.
+2. Turn OFF "Confirm email" (email confirmation cannot work because this setup uses a private, non-deliverable internal email address behind the scenes).
+3. Save the setting.
+
+Supabase Auth still securely stores and verifies passwords. The site converts each username to an internal address of the form:
+  username@users.blockforge.local
+Users do not enter or receive emails.
+
+Username rules: 3-20 characters; lowercase letters, numbers and underscores. Password minimum: 8 characters.
+
+Account recovery: because there is no real email address, users cannot use email password recovery. If a user forgets their password, an administrator will need to arrange a secure recovery process. Do not collect or store plaintext passwords.
+
+Existing accounts created with real email addresses before this change will not automatically become username accounts. Keep a backup of the current project and plan a migration if existing users need to retain their accounts.
+
+CONFIGURATION:
+Open config.js and set url, key (the Supabase anon/public key), and server. Never put a Supabase service_role or secret key in this file.
