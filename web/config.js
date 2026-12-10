@@ -1,1 +1,0 @@
-window.CFG={url:"",key:""};
