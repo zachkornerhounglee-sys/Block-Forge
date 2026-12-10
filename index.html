@@ -51,7 +51,7 @@ async function go(up){
 $('#in').onclick=()=>go(false);$('#up').onclick=()=>go(true);
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));tab=b.dataset.t;load()});
 $('#s').oninput=()=>load();
-async function load(){if(!sb)return;if(tab==='assets')return loadAssets();let q=sb.from('games').select('id,title,description,plays,likes,published,owner,profiles(username)').limit(60);const t=$('#s').value.trim().replace(/[%,()]/g,'');
+async function load(){if(!sb)return;if(tab==='assets')return loadAssets();let q=sb.from('games').select('id,title,description,plays,likes,published,owner,profiles!games_owner_fkey(username)').limit(60);const t=$('#s').value.trim().replace(/[%,()]/g,'');
  if(tab==='following'){if(!user){$('#grid').innerHTML='';$('#empty').textContent='Log in to follow creators.';return}const f=await sb.from('follows').select('followed').eq('follower',user.id);const ids=(f.data||[]).map(x=>x.followed);if(!ids.length){$('#grid').innerHTML='';$('#empty').textContent='Follow creators to see their games here.';return}q=q.in('owner',ids).eq('published',true).order('created_at',{ascending:false})}else if(tab==='mine'){if(!user){$('#grid').innerHTML='';$('#empty').textContent='Log in to see your games.';return}q=q.eq('owner',user.id).order('updated_at',{ascending:false})}else q=q.eq('published',true).order(tab,{ascending:false});
  if(t)q=q.ilike('title','%'+t+'%');const{data,error}=await q;const g=$('#grid');g.innerHTML='';$('#empty').textContent=error?error.message:data.length?'':'No games yet. Be the first to publish one!';
  for(const d of data||[]){const c=document.createElement('div');c.className='card';const mine=user&&d.owner===user.id;
