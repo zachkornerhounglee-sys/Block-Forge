@@ -1,1 +1,6 @@
-window.CFG={https://metyjkbtlvwglwknbhms.supabase.co/rest/v1/:"",sb_publishable_7lRt_Qxiv2BeQi_4ipkvJw_QipeeKqh:"",https://block-forge-mjpb.onrender.com:""};
+
+window.CFG={
+  url:"https://metyjkbtlvwglwknbhms.supabase.co",
+  key:"YOUR_SUPABASE_PUBLISHABLE_KEY",
+  server:"wss://block-forge-mjpb.onrender.com"
+};
