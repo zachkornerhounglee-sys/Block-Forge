@@ -15,29 +15,62 @@ main{max-width:1100px;margin:0 auto;padding:24px}.tabs{display:flex;gap:8px;marg
 dialog{background:var(--p);color:var(--tx);border:1px solid var(--ln);border-radius:14px;padding:22px;width:320px}dialog::backdrop{background:#000a}dialog input{width:100%;margin:5px 0}
 #msg{color:#ff8a8a;font-size:12px;min-height:16px}
 </style></head><body>
-<header><span class="logo"><b>BLOCK</b>FORGE</span><input id="s" placeholder="Search games" style="width:220px"><span class="sp"></span><span id="who" class="mu"></span><button id="auth">Log in</button><a href="studio.html"><button class="pri">Create a game</button></a></header>
-<main><div class="tabs"><button data-t="plays" class="on">Trending</button><button data-t="created_at">Newest</button><button data-t="likes">Most liked</button><button data-t="mine">My games</button></div><div id="grid"></div><p id="empty" class="mu"></p></main>
+<header><span class="logo"><b>BLOCK</b>FORGE</span><input id="s" placeholder="Search games" style="width:220px"><span class="sp"></span><span id="wal" class="mu"></span><button id="bonus" style="display:none">+50 daily</button><span id="who" class="mu"></span><button id="auth">Log in</button><a href="studio.html"><button class="pri">Create a game</button></a></header>
+<main><div class="tabs"><button data-t="plays" class="on">Trending</button><button data-t="created_at">Newest</button><button data-t="likes">Most liked</button><button data-t="following">Following</button><button data-t="assets">Assets</button><button data-t="mine">My games</button></div><div id="grid"></div><p id="empty" class="mu"></p></main>
 <dialog id="dlg"><h3 style="margin-top:0">Welcome to Blockforge</h3><input id="u" placeholder="Username (sign up only)"><input id="e" type="email" placeholder="Email"><input id="p" type="password" placeholder="Password (8+ characters)"><div id="msg"></div>
 <div style="display:flex;gap:8px;margin-top:8px"><button class="pri" id="in" style="flex:1">Log in</button><button id="up" style="flex:1">Sign up</button><button id="x">✕</button></div></dialog>
+<dialog id="gd" style="width:520px;max-width:94vw"><div style="display:flex;gap:8px;align-items:center"><h3 id="gt" style="margin:0;flex:1"></h3><button id="gx">✕</button></div>
+<div class="mu" style="display:flex;gap:8px;align-items:center;margin:4px 0 8px"><span id="gby"></span><button id="gfollow" style="display:none;padding:2px 10px"></button></div><p id="gdesc"></p>
+<div id="gplay" class="row"></div><div id="gpwrap" style="display:none"><h4 style="margin:18px 0 6px">Game passes (virtual coins)</h4><div id="gpass"></div></div><h4 style="margin:18px 0 6px">Comments</h4><div id="gcom" style="max-height:220px;overflow:auto"></div>
+<div id="gform" style="display:flex;gap:6px;margin-top:8px"><input id="gin" maxlength="300" placeholder="Write a comment" style="flex:1"><button id="gpost">Post</button></div>
+<button id="grep" style="margin-top:12px;font-size:12px">Report this game</button></dialog>
 <script src="config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const $=s=>document.querySelector(s),C=window.CFG||{};let tab='plays',user=null,sb=null;
 if(!C.url||!C.key)$('#empty').textContent='Not configured yet: set SUPABASE_URL and SUPABASE_ANON_KEY (see README).';else{sb=supabase.createClient(C.url,C.key);init()}
 async function init(){const{data}=await sb.auth.getSession();user=data.session?.user||null;head();load();sb.auth.onAuthStateChange((_,s)=>{user=s?.user||null;head();load()})}
-function head(){$('#auth').textContent=user?'Log out':'Log in';$('#who').textContent=user?user.email:''}
+async function wal(){if(!user){$('#wal').textContent='';$('#bonus').style.display='none';return}const r=await sb.rpc('my_wallet');if(r.error)return;$('#wal').textContent='🪙 '+r.data;$('#bonus').style.display=''}
+$('#bonus').onclick=async()=>{const r=await sb.rpc('daily_bonus');alert(r.error?r.error.message:r.data==='ok'?'+50 Forge Coins!':'Daily bonus: '+r.data);wal()};
+function head(){wal();$('#auth').textContent=user?'Log out':'Log in';$('#who').textContent=user?user.email:''}
 $('#auth').onclick=()=>user?sb.auth.signOut():$('#dlg').showModal();$('#x').onclick=()=>$('#dlg').close();
 async function go(up){const m=$('#msg');m.textContent='';const r=up?await sb.auth.signUp({email:$('#e').value,password:$('#p').value,options:{data:{username:$('#u').value}}}):await sb.auth.signInWithPassword({email:$('#e').value,password:$('#p').value});
  if(r.error)m.textContent=r.error.message;else if(up&&!r.data.session){m.style.color='#5be08a';m.textContent='Check your email to confirm, then log in.'}else $('#dlg').close()}
 $('#in').onclick=()=>go(false);$('#up').onclick=()=>go(true);
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));tab=b.dataset.t;load()});
 $('#s').oninput=()=>load();
-async function load(){if(!sb)return;let q=sb.from('games').select('id,title,description,plays,likes,published,owner,profiles(username)').limit(60);const t=$('#s').value.trim().replace(/[%,()]/g,'');
- if(tab==='mine'){if(!user){$('#grid').innerHTML='';$('#empty').textContent='Log in to see your games.';return}q=q.eq('owner',user.id).order('updated_at',{ascending:false})}else q=q.eq('published',true).order(tab,{ascending:false});
+async function load(){if(!sb)return;if(tab==='assets')return loadAssets();let q=sb.from('games').select('id,title,description,plays,likes,published,owner,profiles(username)').limit(60);const t=$('#s').value.trim().replace(/[%,()]/g,'');
+ if(tab==='following'){if(!user){$('#grid').innerHTML='';$('#empty').textContent='Log in to follow creators.';return}const f=await sb.from('follows').select('followed').eq('follower',user.id);const ids=(f.data||[]).map(x=>x.followed);if(!ids.length){$('#grid').innerHTML='';$('#empty').textContent='Follow creators to see their games here.';return}q=q.in('owner',ids).eq('published',true).order('created_at',{ascending:false})}else if(tab==='mine'){if(!user){$('#grid').innerHTML='';$('#empty').textContent='Log in to see your games.';return}q=q.eq('owner',user.id).order('updated_at',{ascending:false})}else q=q.eq('published',true).order(tab,{ascending:false});
  if(t)q=q.ilike('title','%'+t+'%');const{data,error}=await q;const g=$('#grid');g.innerHTML='';$('#empty').textContent=error?error.message:data.length?'':'No games yet. Be the first to publish one!';
  for(const d of data||[]){const c=document.createElement('div');c.className='card';const mine=user&&d.owner===user.id;
   c.innerHTML='<div class="th">🎮</div><div class="cb"><h3></h3><div class="mu by"></div><div class="mu st"></div><div class="row"></div></div>';
   c.querySelector('h3').textContent=d.title;c.querySelector('.by').textContent='by '+(d.profiles?.username||'unknown')+(d.published?'':' · draft');c.querySelector('.st').textContent='▶ '+d.plays+'   ♥ '+d.likes;
   const r=c.querySelector('.row');if(d.published)r.insertAdjacentHTML('beforeend','<a class="pri" href="studio.html?play='+d.id+'">PLAY</a>');if(mine)r.insertAdjacentHTML('beforeend','<a href="studio.html?id='+d.id+'">Edit</a>');
   if(user&&d.published){const l=document.createElement('button');l.textContent='♥';l.onclick=async()=>{const x=await sb.from('likes').insert({user_id:user.id,game_id:d.id});if(x.error)await sb.from('likes').delete().eq('user_id',user.id).eq('game_id',d.id);load()};r.appendChild(l)}
-  g.appendChild(c)}}
+  const i=document.createElement('button');i.textContent='Details';i.onclick=()=>openGame(d);r.appendChild(i);g.appendChild(c)}}
+
+$('#gx').onclick=()=>$('#gd').close();
+async function openGame(d){$('#gt').textContent=d.title;$('#gby').textContent='by '+(d.profiles?.username||'unknown');$('#gdesc').textContent=d.description||'';
+ const pl=$('#gplay');pl.innerHTML='';const mk=(t,h,c)=>{const a=document.createElement('a');a.textContent=t;a.href=h;if(c)a.className=c;pl.appendChild(a)};
+ if(d.published){mk('PLAY','studio.html?play='+d.id,'pri');if(C.server)mk('👥 Multiplayer','studio.html?play='+d.id+'&mp=1')}
+ const fb=$('#gfollow');fb.style.display='none';
+ if(user&&d.owner!==user.id){const isF=async()=>!!(await sb.from('follows').select('followed').eq('follower',user.id).eq('followed',d.owner).maybeSingle()).data;let f=await isF();fb.style.display='';fb.textContent=f?'Following ✓':'Follow';
+  fb.onclick=async()=>{if(f)await sb.from('follows').delete().eq('follower',user.id).eq('followed',d.owner);else await sb.from('follows').insert({follower:user.id,followed:d.owner});f=!f;fb.textContent=f?'Following ✓':'Follow'}}
+ async function comments(){const{data}=await sb.from('comments').select('id,body,user_id,profiles(username)').eq('game_id',d.id).order('created_at',{ascending:false}).limit(50);const box=$('#gcom');box.innerHTML='';
+  if(!data||!data.length){box.innerHTML='<p class="mu">No comments yet.</p>'}
+  for(const c of data||[]){const r=document.createElement('div');r.style.cssText='padding:6px 0;border-bottom:1px solid var(--ln);display:flex;gap:8px';const t=document.createElement('div');t.style.flex='1';const b=document.createElement('b');b.textContent=(c.profiles?.username||'user')+' ';t.appendChild(b);t.appendChild(document.createTextNode(c.body));r.appendChild(t);
+   if(user&&c.user_id===user.id){const x=document.createElement('button');x.textContent='🗑';x.onclick=async()=>{await sb.from('comments').delete().eq('id',c.id);comments()};r.appendChild(x)}box.appendChild(r)}}
+ $('#gform').style.display=user?'flex':'none';$('#gpost').onclick=async()=>{const v=$('#gin').value.trim();if(!v)return;const r=await sb.from('comments').insert({game_id:d.id,user_id:user.id,body:v});if(r.error)return alert(r.error.message);$('#gin').value='';comments()};
+ $('#grep').style.display=user?'':'none';$('#grep').onclick=async()=>{const why=prompt('Why are you reporting this game?');if(!why)return;const r=await sb.from('reports').insert({reporter:user.id,target_type:'game',target_id:d.id,reason:why.slice(0,500)});alert(r.error?r.error.message:'Thanks, report sent.')};
+ $('#gd').showModal();comments();passes(d)}
+
+async function passes(d){const w=$('#gpwrap'),L=$('#gpass');w.style.display='none';L.innerHTML='';const r=await sb.from('game_passes').select('id,name,price,description').eq('game_id',d.id);if(r.error||!r.data.length)return;
+ const own=user?new Set(((await sb.from('purchases').select('pass_id').eq('user_id',user.id)).data||[]).map(x=>x.pass_id)):new Set();w.style.display='';
+ for(const p of r.data){const row=document.createElement('div');row.style.cssText='display:flex;gap:8px;align-items:center;padding:5px 0';const s=document.createElement('span');s.style.flex='1';s.textContent=p.name+' — '+p.price+' 🪙';row.appendChild(s);const b=document.createElement('button');
+  if(own.has(p.id)||(user&&d.owner===user.id)){b.textContent=own.has(p.id)?'Owned ✓':'Your game';b.disabled=true}else if(!user){b.textContent='Log in to buy';b.disabled=true}else{b.textContent='Buy';b.onclick=async()=>{const x=await sb.rpc('buy_pass',{p_pass:p.id});alert(x.error?x.error.message:x.data==='ok'?'Purchased! Use it in the game.':'Could not buy: '+x.data);wal();passes(d)}}row.appendChild(b);L.appendChild(row)}}
+async function loadAssets(){const t=$('#s').value.trim().replace(/[%,()]/g,'');let q=sb.from('assets').select('id,name,kind,likes,uses,license,folder,owner,profiles(username)').eq('visibility','public').eq('hidden',false).order('uses',{ascending:false}).limit(60);if(t)q=q.ilike('name','%'+t+'%');
+ const{data,error}=await q,g=$('#grid');g.innerHTML='';$('#empty').textContent=error?error.message:data.length?'Open the studio, then Library > Community, to insert these into your game.':'No public assets yet. Import a model in the studio and share it from Library.';
+ const I={model:'🧊',texture:'🖼',sound:'🔊',script:'📜'};
+ for(const a of data||[]){const c=document.createElement('div');c.className='card';c.innerHTML='<div class="th"></div><div class="cb"><h3></h3><div class="mu by"></div><div class="mu st"></div><div class="row"></div></div>';c.querySelector('.th').textContent=I[a.kind]||'📦';c.querySelector('h3').textContent=a.name;c.querySelector('.by').textContent='by '+(a.profiles?.username||'unknown')+' · '+a.kind+' · '+a.license;c.querySelector('.st').textContent='used '+a.uses+'×   ♥ '+a.likes;
+  const r=c.querySelector('.row');if(user){const l=document.createElement('button');l.textContent='♥';l.onclick=async()=>{const x=await sb.from('asset_likes').insert({user_id:user.id,asset_id:a.id});if(x.error)await sb.from('asset_likes').delete().eq('user_id',user.id).eq('asset_id',a.id);load()};r.appendChild(l);
+   const p=document.createElement('button');p.textContent='Report';p.onclick=async()=>{const why=prompt('Why are you reporting this asset?');if(!why)return;const x=await sb.from('reports').insert({reporter:user.id,target_type:'asset',target_id:a.id,reason:why.slice(0,500)});alert(x.error?x.error.message:'Thanks, report sent.')};r.appendChild(p)}g.appendChild(c)}}
 </script></body></html>

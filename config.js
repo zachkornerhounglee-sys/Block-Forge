@@ -1,1 +1,1 @@
-window.CFG={url:"",key:""};
+window.CFG={url:"",key:"",server:""};
