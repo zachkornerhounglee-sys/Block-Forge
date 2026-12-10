@@ -1,6 +1,6 @@
 
 window.CFG={
   url:"https://metyjkbtlvwglwknbhms.supabase.co",
-  key:"YOUR_SUPABASE_PUBLISHABLE_KEY",
+  key:"sb_publishable_7lRt_Qxiv2BeQi_4ipkvJw_QipeeKqh",
   server:"wss://block-forge-mjpb.onrender.com"
 };
